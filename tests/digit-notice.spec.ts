@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
+import languages from '../src/i18n/languages.json' with {type:'json'};
 // Front HI0 (docs/I18N.md, "The digit notice"): digits other than 0–9 typed into a field bring a notice in the page's language
 // under the field; the value stays as typed and the field keeps its own check. src/numericDigits.test.ts tests the detector.
 const catalog=(file:string)=>JSON.parse(readFileSync(new URL(`../src/i18n/${file}`,import.meta.url),'utf8'))['app.digitNotice'] as string;
@@ -51,12 +52,12 @@ test('pasted or dropped text is read from its data transfer, and the notice goes
  await id.evaluate(el=>el.remove());
  await expect(notice(page)).toHaveCount(0);
 });
-for(const [lang,file] of [['es-419','es/es.json'],['pt-BR','pt-br/pt-br.json'],['fr','fr/fr.json'],['id','id/id.json'],['hi','hi/hi.json'],['ja','ja/ja.json'],['zh-Hans','zh-hans/zh-hans.json'],['zh-Hant','zh-hant/zh-hant.json'],['ru','ru/ru.json']] as const){
+for(const {tag:lang,dir,catalog:file} of languages.filter(l=>l.released)){
  test(`the notice speaks the page’s language: ${lang}`,async({page})=>{
   await lab(page,`?lang=${lang}`);
   const id=page.locator('[data-testid=objectx-lab] input').first();await id.fill('');await id.focus();
   await page.keyboard.insertText('٤٢');
-  await expect(notice(page)).toHaveText(catalog(file).replace('{digits}','٤٢'));
+  await expect(notice(page)).toHaveText(catalog(`${dir}/${file}`).replace('{digits}','٤٢'));
  });
 }
 // Front JA0 (plan front-i18n-ja.md §4.3; decision of 2026-11-09): a Japanese input method in full-width mode types ０–９. On the

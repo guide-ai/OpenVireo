@@ -4,7 +4,7 @@ import {companionNow,companionQuick,type CompanionProgress} from '../core/guideC
 import {t} from '../i18n';
 import {labRestartHref,type LabSlug} from '../seo/labSlugs';
 import {guideTargets} from '../help/guideTargets';
-import {clippedBox,findGuideTarget,focusGuideTarget,revealGuideTarget,viewSize,waitForGuideTarget} from '../help/spot';
+import {clippedBox,findGuideTarget,focusGuideTarget,isDisabled,revealGuideTarget,viewSize,waitForGuideTarget} from '../help/spot';
 import {spotBox,type Box} from '../help/tourPlacement';
 import {sameData} from '../renderStability';
 import {APP_SHELL_MESSAGES as SHELL} from './AppShellMessages';
@@ -103,10 +103,9 @@ function GuideCompanion({progress,inert,onGo,onFull,onHide,onNext}:{progress:Com
  function returnFocusWhenEnabled(el:Element,token:number){
   window.clearInterval(pending.current);
   const until=Date.now()+FOCUS_RETURN_MS;
-  const stop=()=>{window.clearInterval(pending.current);pending.current=0;};
   pending.current=window.setInterval(()=>{
-   if(token!==run.current||!el.isConnected||document.activeElement!==document.body||Date.now()>until){stop();return;}
-   if(!(el.matches(':disabled')||el.closest('[aria-disabled="true"]')!==null)){stop();place(el);}
+   if(token!==run.current||!el.isConnected||document.activeElement!==document.body||Date.now()>until){window.clearInterval(pending.current);return;}
+   if(!isDisabled(el)){window.clearInterval(pending.current);place(el);}
   },250);
  }
  /** Outlines `el` as the control found by the search `token`, and holds it there while the outline is shown (`held`). */
@@ -117,14 +116,14 @@ function GuideCompanion({progress,inert,onGo,onFull,onHide,onNext}:{progress:Com
  // loading, which would leave the control under the strip; while the outline is shown the control takes the focus and the
  // scroll back from a heading (Skip to content focuses a heading too, after a key).
  useEffect(()=>{
-  const touched=()=>{searching.current=false;held.current=null;window.clearInterval(pending.current);pending.current=0;};
+  const touched=()=>{searching.current=false;held.current=null;window.clearInterval(pending.current);};
   const landed=(event:FocusEvent)=>{
    lost.current=false;
    const hold=held.current;
    if(hold&&hold.token===run.current&&event.target instanceof HTMLHeadingElement&&event.target!==hold.el)place(hold.el);
   };
   window.addEventListener('pointerdown',touched,true);window.addEventListener('keydown',touched,true);window.addEventListener('wheel',touched,{capture:true,passive:true});document.addEventListener('focusin',landed);
-  return()=>{searching.current=false;held.current=null;window.clearInterval(pending.current);pending.current=0;window.removeEventListener('pointerdown',touched,true);window.removeEventListener('keydown',touched,true);window.removeEventListener('wheel',touched,true);document.removeEventListener('focusin',landed);};
+  return()=>{searching.current=false;held.current=null;window.clearInterval(pending.current);window.removeEventListener('pointerdown',touched,true);window.removeEventListener('keydown',touched,true);window.removeEventListener('wheel',touched,true);document.removeEventListener('focusin',landed);};
  },[]);
  useEffect(()=>{
   const el=strip.current,root=document.documentElement;
@@ -141,21 +140,20 @@ function GuideCompanion({progress,inert,onGo,onFull,onHide,onNext}:{progress:Com
   const measure=()=>{const view=viewSize(),clip=spot.isConnected?clippedBox(spot,view):null,next=clip?spotBox(clip,view,SPOT_PAD):null;setBox(old=>sameData(old,next)?old:next);};
   const again=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);},clear=()=>setSpot(null);
   measure();
-  const disabled=(el:Element)=>el.matches(':disabled')||el.closest('[aria-disabled="true"]')!==null;
   // The page can still move under the outline without a scroll (a part that finishes loading above the control). While the
   // control is held, the same check moves the outline when a disabled control had to be outlined and the page has now enabled
   // the step's control (a list that loaded slowly), and retries a focus that a heading still has.
   // At SPOT_MS the outline goes; a focus that the page left nowhere while it still disables the held control is returned later.
-  const expire=()=>{const hold=held.current;if(hold&&hold.token===run.current&&hold.el===spot&&document.activeElement===document.body&&disabled(spot))returnFocusWhenEnabled(spot,hold.token);clear();};
+  const expire=()=>{const hold=held.current;if(hold&&hold.token===run.current&&hold.el===spot&&document.activeElement===document.body&&isDisabled(spot))returnFocusWhenEnabled(spot,hold.token);clear();};
   const timer=window.setTimeout(expire,SPOT_MS),settle=window.setInterval(()=>{
    measure();
    const hold=held.current;
    if(!hold||hold.token!==run.current||hold.el!==spot)return;
-   const found=disabled(spot)?findGuideTarget(selectors):null;
+   const found=isDisabled(spot)?findGuideTarget(selectors):null;
    if(found?.enabled&&found.el!==spot&&revealGuideTarget(found.el)){point(found.el,hold.token);return;}
    // The page disabled the outlined control for a moment (the classification page's practice select while its spectra load)
    // and the step did not change: once it is enabled again it takes back the focus that was left nowhere (on <body>).
-   if(document.activeElement===document.body&&!disabled(spot)){place(spot);return;}
+   if(document.activeElement===document.body&&!isDisabled(spot)){place(spot);return;}
    // A heading that is itself the outlined control (the welcome's lab list) keeps the focus, and the page may scroll away from it.
    if(document.activeElement instanceof HTMLHeadingElement&&document.activeElement!==spot)place(spot);
   },250);
@@ -165,7 +163,7 @@ function GuideCompanion({progress,inert,onGo,onFull,onHide,onNext}:{progress:Com
    window.removeEventListener('pointerdown',clear,true);window.removeEventListener('keydown',clear,true);if(held.current?.el===spot)held.current=null;};
  },[spot]);
  function show(){
-  window.clearInterval(pending.current);pending.current=0;
+  window.clearInterval(pending.current);
   const token=++run.current;searching.current=true;setMissing(false);setSpot(null);onGo();
   // After this click: React has then rendered the navigation, so the destination page is shown (or has started to load). A
   // timer, not an animation frame, so it also runs while the tab is not being painted.

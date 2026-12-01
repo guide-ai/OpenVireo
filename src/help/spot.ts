@@ -51,9 +51,11 @@ const closedDetails=(el:Element):HTMLDetailsElement[]=>{
  for(let d=from?.parentElement?.closest('details')??null;d;d=d.parentElement?.closest('details')??null)if(!d.open)out.push(d);
  return out;
 };
+/** Whether the page has disabled `el` (itself, or through a disabled fieldset or an `aria-disabled` ancestor). */
+export const isDisabled=(el:Element)=>el.matches(':disabled')||el.closest('[aria-disabled="true"]')!==null;
 function readCandidate(el:Element):CandidateState{
  const hidden=el.closest('[hidden]')!==null,visible=!hidden&&boxed(el);
- return {hidden,disabled:el.matches(':disabled')||el.closest('[aria-disabled="true"]')!==null,visible,collapsed:!hidden&&!visible&&closedDetails(el).length>0};
+ return {hidden,disabled:isDisabled(el),visible,collapsed:!hidden&&!visible&&closedDetails(el).length>0};
 }
 /** The control of a guide step on the current page (the chosen candidate) and whether it is enabled; null when no candidate
  * is on the page yet. Changes nothing. */

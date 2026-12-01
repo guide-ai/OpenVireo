@@ -166,18 +166,34 @@ test('Classification guide: Restart exercise starts again at step 1, even though
  await expect(strip(page)).toHaveAttribute('data-step','choose');await expect(id(page,'guide-companion-step')).toHaveText('Step 1 of 5');
 });
 
-test('Classification guide: when the practice\'s spectra load slower than the outline lasts, the practice select still takes back the focus once enabled',async({page})=>{
- test.setTimeout(90_000);
+/** Show me where on step 1 with spectra slower than the outline: it has come and gone, the practice select is still disabled
+ * and the focus is nowhere. */
+async function outlastOutline(page:Page){
  // Every spectrum answers after 8 s, longer than the outline's 6 s.
  await page.route('**/original/classification/*.SP',async route=>{await new Promise(r=>setTimeout(r,8_000));await route.continue().catch(()=>{});});
  await openGuide(page,'stellar-classification');await closeGuide(page);
- await id(page,'guide-companion-show').click();
+ await show(page);
  await expect(page).toHaveURL(/#classification$/);
  await expect(id(page,'guide-companion-spot')).toHaveCount(0,{timeout:15_000});
  await expect(page.locator('#class-practice')).toBeDisabled();
+ await expect(page.locator('body')).toBeFocused();
+}
+test('Classification guide: when the practice\'s spectra load slower than the outline lasts, the practice select still takes back the focus once enabled',async({page})=>{
+ test.setTimeout(90_000);
+ await outlastOutline(page);
  await expect(page.getByRole('button',{name:'Review classification',exact:true})).toBeEnabled({timeout:30_000});
  await expect(page.locator('#class-practice')).toBeFocused();
  await expect(strip(page)).toHaveAttribute('data-step','choose');
+});
+
+test('Classification guide: a key pressed after the outline has gone cancels the focus return',async({page})=>{
+ test.setTimeout(90_000);
+ await outlastOutline(page);
+ await page.keyboard.press('Shift');
+ await expect(page.locator('#class-practice')).toBeEnabled({timeout:30_000});
+ // Four of the return's 250 ms checks.
+ await page.waitForTimeout(1_000);
+ await expect(page.locator('body')).toBeFocused();
 });
 
 test('LSS: loading a list moves the strip to the next step; opening another guide switches the strip',async({page})=>{
